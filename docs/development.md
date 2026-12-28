@@ -376,6 +376,7 @@ Workflow steps:
 2. `build`: restores the `dist-<target>` cache (`save-if: false`), installs libraries on Linux and packages: `packaging/macos/bundle.sh <target> <v>` (with `MACOSX_DEPLOYMENT_TARGET=11.0`, ad hoc signing `codesign --sign -`, zip with `ditto` without `._*`, DMG with a shortcut to `/Applications`) and `packaging/server/package.sh <target> <v>` (the server, ad hoc signed, with its README), `packaging/linux/package.sh <target> <v>` (binary, `.desktop`, `icon-512.png`), and on Windows `cargo build --profile dist`, `Compress-Archive`, `ISCC` on `packaging/windows/installer.iss` (installs Inno Setup with `choco` if missing) and `packaging/server/package.ps1` (the server, static CRT, checked like the app).
 3. `server-linux`: on a native runner per architecture, installs `musl-tools` (ring's C code) and runs `packaging/server/package.sh` for the `*-unknown-linux-musl` target; fails unless `file` says the binary is statically linked (or static-pie linked), and runs it once.
 4. `release`: copies the two install scripts, checks that all fourteen files are present, writes `SHA256SUMS` and, only on `push`, publishes with `gh release create --verify-tag --generate-notes`, title `Gentle Shell <v>`. A version with `-` (`0.2.0-rc.1`) is published as `--prerelease`. On `workflow_dispatch` it uploads everything as a `release-dry-run-<v>` artifact without publishing.
+5. `aur`: after a stable release (never a dry run or a version with `-`), `packaging/aur/publish.sh <v> SHA256SUMS` moves [`gentle-shell-gpui-bin`](https://aur.archlinux.org/packages/gentle-shell-gpui-bin) on AUR to it: `pkgver`, `pkgrel=1` and the Linux tarball's SHA-256, nothing else. The recipe itself lives on AUR, so a new dependency or a new file in the tarball is edited there by its maintainers. It skips a version AUR already has (or a newer one), and does nothing but leave a notice while `AUR_SSH_PRIVATE_KEY` is missing ([`security.md`](security.md)). The release is already out by then: if the job fails, re-run it alone with "Re-run failed jobs". `gentle-shell-gpui-git` builds `main` and needs nothing at a release.
 
 ### Cutting a release
 
@@ -473,4 +474,5 @@ It runs `generate.py` (SVG), `render.swift` (PNG in several sizes), `iconutil` (
 - [ ] Optional: Release dry run.
 - [ ] Tag `vX.Y.Z` matching the workspace version, pushed.
 - [ ] Release published with 7 assets and `SHA256SUMS`; names unchanged.
+- [ ] If stable, the `aur` job passed.
 - [ ] If stable, the previously installed version offers the update (Settings → App → Check for updates).

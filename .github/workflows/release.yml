@@ -3,6 +3,7 @@ name: Release
 # Push a `v<version>` tag matching `[workspace.package] version` to publish a
 # GitHub release. `workflow_dispatch` is a dry run: it builds and packages
 # everything (incl. SHA256SUMS) as workflow artifacts but publishes nothing.
+# A stable release also updates gentle-shell-gpui-bin on AUR (Arch Linux).
 
 on:
   push:
@@ -283,3 +284,33 @@ jobs:
             --notes "[Code signing policy](https://github.com/$GITHUB_REPOSITORY/blob/main/docs/code-signing-policy.md) · [Privacy](https://github.com/$GITHUB_REPOSITORY/blob/main/docs/privacy.md)" \
             --generate-notes \
             "${flags[@]}"
+
+  # After the release, so a problem on AUR's side can't hold it back: this job
+  # fails on its own and "Re-run failed jobs" tries again. The key lives in the
+  # `aur` environment, which only `v*` tags may use (docs/security.md).
+  aur:
+    needs: [version, release]
+    if: github.event_name == 'push' && !contains(needs.version.outputs.version, '-')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: aur
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: packaging/aur
+      - name: Download the published checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS
+      - name: Update gentle-shell-gpui-bin on AUR
+        env:
+          AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+        run: |
+          if [[ -z "$AUR_SSH_PRIVATE_KEY" ]]; then
+            echo "::notice::AUR not updated: the aur environment has no AUR_SSH_PRIVATE_KEY secret (docs/security.md)"
+            exit 0
+          fi
+          packaging/aur/publish.sh "$VERSION" SHA256SUMS
